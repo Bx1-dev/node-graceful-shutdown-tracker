@@ -1,0 +1,10 @@
+{
+  "name": "node-graceful-shutdown-tracker",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Graceful shutdown tracker for Node.js",
+  "scripts": {
+    "test": "node test.mjs"
+  }
+}
