@@ -1,42 +1,80 @@
-# Graceful shutdown tracker for Node.js
+# node-graceful-shutdown-tracker
 
-Tested Node.js utility — verified before publication (syntax check + executed test).
+Track in-flight async work so a process can finish it before shutting down.
 
-# Deadlock at process shutdown
+## Why
 
-Issue d'origine : https://github.com/nodejs/node/issues/54918
+[nodejs/node#54918](https://github.com/nodejs/node/issues/54918) reports a deadlock
+while Node drains its task queue at shutdown (open, `confirmed-bug`, v8 engine
+label). That deadlock lives in V8/Node internals and cannot be fixed from user
+land. What user land *can* do is keep an explicit list of the promises it still
+owes work for, and wait for them — or give up after a bounded delay — before
+exiting. This package is that list.
 
-## Résumé
-Fix deadlock at process shutdown caused by NodePlatform task draining race condition.
+It does not claim to fix #54918. It gives you the bookkeeping to avoid adding a
+shutdown hang of your own.
 
-## Explication
-The issue describes a deadlock during Node.js process shutdown originating from NodePlatform::DrainTasks waiting on a condition variable that may not be signaled properly if worker threads or task queues race during teardown. Since this is an internal C++ V8/libuv platform concurrency issue in Node.js core, it cannot be fully resolved via user-space JavaScript alone. However, users can prevent unref handles or open background tasks from hanging shutdown by properly cleaning up async resources, closing handles, and explicitly exiting when tasks complete. Below is a helper demonstrating graceful resource cleanup and tracking active handles to prevent shutdown stalls.
+## Usage
 
-## Utilisation
+```js
+import { GracefulTracker, runWithCleanup } from "node-graceful-shutdown-tracker";
+
+const tracker = new GracefulTracker();
+
+process.on("SIGTERM", async () => {
+  const drained = await tracker.drain({ timeoutMs: 5000 });
+  process.exitCode = drained ? 0 : 1;
+  process.exit();
+});
+
+// register work as it starts
+tracker.track(sendEmail());
+```
+
+Or wrap a whole handler:
+
+```js
+const result = await runWithCleanup(async (tracker) => {
+  tracker.track(writeAuditLog());
+  return computeAnswer();
+});
+// resolves after both the answer and the audit log have finished
+```
+
+## API
+
+### `new GracefulTracker()`
+
+| Member | Description |
+| --- | --- |
+| `size` | Number of tracked operations still running. |
+| `track(promise)` | Register a promise. Returns the same promise, so `tracker.track(work())` still awaits. Throws `TypeError` for a non-thenable. |
+| `waitIdle()` | Resolves once no tracked operation is running. |
+| `waitAll()` | Waits until every tracked operation settles, including operations started while waiting. Never rejects: a failing task keeps its own rejection for its caller. |
+| `drain({ timeoutMs })` | Waits for `waitAll()` bounded by `timeoutMs`. Resolves `true` when everything drained, `false` on timeout. Without `timeoutMs` it just awaits `waitAll()`. |
+
+### `runWithCleanup(task)`
+
+Runs `task(tracker)` and waits for every registered operation before resolving
+with the task's own result. Tracked work is still awaited when the task throws,
+and the task's error is then rethrown.
+
+## Tests
+
 ```bash
-node solution.mjs   # importer les fonctions exportées
-node test.mjs       # exécuter les tests
+npm test   # node --test
 ```
 
-## Tests exécutés avant publication
-```text
-TESTS PASSED
-```
+15 tests: counting, `waitAll` with work added while waiting, a rejecting task not
+turning into an unhandled rejection, the `drain` timeout path, and error
+propagation from `runWithCleanup`.
 
+CI runs the suite on Node 20, 22 and 24.
 
-**Qualité vérifiée : 10/10** (syntaxe + tests exécutés avant publication)
+## Compatibility
 
----
+Node.js >= 20.
 
-## Verified source
-Original tested gist: https://gist.github.com/digitopia376-sketch/a929bc496366b03d11283bf42fc4e5c7
+## License
 
-## Run the tests
-```bash
-npm test   # or: node test.mjs
-```
-Expected output: `TESTS PASSED`
-
-## Need this adapted to your project?
-I build tested Node.js fixes for clients — first diagnostic free, fixed price before any payment.
-Open a request: https://github.com/digitopia376-sketch/digitopia376-sketch/issues/new?template=client-request.yml
+MIT
