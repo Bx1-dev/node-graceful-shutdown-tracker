@@ -1,5 +1,7 @@
 # node-graceful-shutdown-tracker
 
+[![npm](https://img.shields.io/npm/v/node-graceful-shutdown-tracker.svg)](https://www.npmjs.com/package/node-graceful-shutdown-tracker)
+
 Track in-flight async work so a process can finish it before shutting down.
 
 ## Why
