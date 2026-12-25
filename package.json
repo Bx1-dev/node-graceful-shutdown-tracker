@@ -26,6 +26,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/digitopia376-sketch/node-graceful-shutdown-tracker.git"
+    "url": "git+https://github.com/Bx1-dev/node-graceful-shutdown-tracker.git"
   }
 }
